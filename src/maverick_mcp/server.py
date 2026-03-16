@@ -17,11 +17,18 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from mcp.server import Server
+from mcp.server.stdio import stdio_server
+from mcp.types import TextContent, Tool
 
 from .assessment import QUESTIONS, score_assessment
 from .profiles import PROFILES, Drives, Profile, get_profile, match_profile
 
 logger = logging.getLogger(__name__)
+
+# ── MCP Server Instance ───────────────────────────────────────────────────────
+
+mcp_server = Server("maverick")
 
 # ── Local storage ────────────────────────────────────────────────────────────
 
@@ -275,3 +282,125 @@ TOOLS = {
         ),
     },
 }
+
+
+# ── MCP Tool Definitions (JSON Schema) ───────────────────────────────────────
+
+MCP_TOOLS = [
+    Tool(
+        name="maverick_assess",
+        description=TOOLS["maverick_assess"]["description"],
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "answers": {
+                    "type": "object",
+                    "description": (
+                        "Map of question_id (int) to answer ('a' or 'b'). "
+                        "Omit to get the question list first."
+                    ),
+                    "additionalProperties": {
+                        "type": "string",
+                        "enum": ["a", "b"],
+                    },
+                },
+            },
+            "required": [],
+        },
+    ),
+    Tool(
+        name="maverick_profile",
+        description=TOOLS["maverick_profile"]["description"],
+        inputSchema={
+            "type": "object",
+            "properties": {},
+            "required": [],
+        },
+    ),
+    Tool(
+        name="maverick_adapt",
+        description=TOOLS["maverick_adapt"]["description"],
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "task_context": {
+                    "type": "string",
+                    "description": (
+                        "Brief description of the current task or conversation "
+                        "(e.g. 'debugging a memory leak', 'code review'). "
+                        "Defaults to 'general development'."
+                    ),
+                },
+            },
+            "required": [],
+        },
+    ),
+    Tool(
+        name="maverick_feedback",
+        description=TOOLS["maverick_feedback"]["description"],
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "signal": {
+                    "type": "string",
+                    "description": (
+                        "The feedback signal. Common values: 'too_fast', "
+                        "'too_slow', 'too_detailed', 'too_brief', "
+                        "'too_autonomous', 'needs_more_autonomy', "
+                        "'too_formal', 'too_casual', 'good'."
+                    ),
+                },
+                "context": {
+                    "type": "string",
+                    "description": "Optional context about what triggered the feedback.",
+                },
+            },
+            "required": ["signal"],
+        },
+    ),
+]
+
+
+# ── MCP Server Handlers ───────────────────────────────────────────────────────
+
+
+@mcp_server.list_tools()
+async def list_tools() -> list[Tool]:
+    """Return the full list of Maverick tools to any connecting agent."""
+    return MCP_TOOLS
+
+
+@mcp_server.call_tool()
+async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
+    """Dispatch a tool call to the appropriate handler.
+
+    All handlers are synchronous — they do file I/O only, no async needed.
+    Results are serialized to JSON and returned as a single TextContent block.
+    """
+    tool_entry = TOOLS.get(name)
+    if tool_entry is None:
+        error = {"error": f"Unknown tool: {name}. Available: {list(TOOLS)}"}
+        return [TextContent(type="text", text=json.dumps(error, indent=2))]
+
+    try:
+        result = tool_entry["handler"](arguments or {})
+    except Exception as exc:
+        logger.exception("Tool %s raised an exception", name)
+        error = {"error": str(exc), "tool": name}
+        return [TextContent(type="text", text=json.dumps(error, indent=2))]
+
+    return [TextContent(type="text", text=json.dumps(result, indent=2))]
+
+
+# ── Async Entry Point ─────────────────────────────────────────────────────────
+
+
+async def run_stdio() -> None:
+    """Run the MCP server over stdio — primary mode for Goose integration.
+
+    Reads JSON-RPC messages from stdin, writes responses to stdout.
+    Stderr is safe to use for logging without interfering with the protocol.
+    """
+    async with stdio_server() as (read_stream, write_stream):
+        init_options = mcp_server.create_initialization_options()
+        await mcp_server.run(read_stream, write_stream, init_options)

@@ -1,8 +1,7 @@
 """CLI entry point for maverick-mcp.
 
 Usage:
-    maverick serve          # Start MCP server (stdio mode)
-    maverick serve --port 8300  # Start MCP server (SSE mode)
+    maverick serve          # Start MCP server (stdio mode, for Goose)
     maverick assess         # Run assessment interactively
     maverick profile        # Show current profile
     maverick reset          # Clear saved profile
@@ -13,27 +12,41 @@ Every Goose needs its Maverick.
 from __future__ import annotations
 
 import argparse
-import json
+import asyncio
+import logging
 import sys
 
 from .assessment import QUESTIONS, score_assessment
-from .server import PROFILE_PATH, _load_profile
+from .server import PROFILE_PATH, _load_profile, run_stdio
+
+logger = logging.getLogger(__name__)
 
 
 def cmd_serve(args: argparse.Namespace) -> None:
-    """Start the MCP server."""
-    # TODO: Wire up actual MCP server protocol (stdio or SSE)
-    # For now, print a placeholder
-    print("Maverick MCP server starting...")
-    print(f"Mode: {'SSE on port ' + str(args.port) if args.port else 'stdio'}")
-    print("Every Goose needs its Maverick.")
-    print()
-    print("TODO: Wire up mcp library server loop")
-    # When implemented:
-    # from mcp.server import Server
-    # server = Server("maverick")
-    # register tools from server.TOOLS
-    # server.run()
+    """Start the MCP server.
+
+    Default mode is stdio, which is what Goose and other MCP hosts expect.
+    Stderr is used for diagnostic logging so it doesn't corrupt the stdio
+    JSON-RPC stream on stdout/stdin.
+    """
+    if args.port:
+        # SSE mode — not yet implemented; stdio is the primary integration path
+        print(
+            f"SSE mode (port {args.port}) is not yet implemented. "
+            "Use stdio mode (omit --port) for Goose integration.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # Configure logging to stderr only — stdout is reserved for MCP protocol
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(levelname)s [maverick] %(message)s",
+        stream=sys.stderr,
+    )
+    logger.info("Starting Maverick MCP server (stdio mode)")
+
+    asyncio.run(run_stdio())
 
 
 def cmd_assess(_args: argparse.Namespace) -> None:
