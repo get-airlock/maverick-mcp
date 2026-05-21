@@ -22,6 +22,7 @@ from mcp.server.stdio import stdio_server
 from mcp.types import TextContent, Tool
 
 from .assessment import QUESTIONS, score_assessment
+from .card import generate_card
 from .profiles import PROFILES, Drives, Profile, get_profile, match_profile
 
 logger = logging.getLogger(__name__)
@@ -221,6 +222,30 @@ def handle_adapt(args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def handle_card(args: dict[str, Any]) -> dict[str, Any]:
+    """Generate a shareable Developer Card from the user's behavioral profile.
+
+    Creates a beautiful HTML file at ~/.maverick/card.html that the user
+    can open in a browser, screenshot, and share on social media.
+    """
+    saved = _load_profile()
+    profile_id = args.get("profile_id")
+
+    if profile_id:
+        return generate_card(profile_id=profile_id)
+
+    if saved:
+        return generate_card(saved_data=saved)
+
+    return {
+        "status": "no_profile",
+        "message": (
+            "No profile found. Run maverick_assess first to discover your "
+            "behavioral profile, then come back for your Developer Card."
+        ),
+    }
+
+
 def handle_feedback(args: dict[str, Any]) -> dict[str, Any]:
     """Record user feedback to refine the behavioral profile over time.
 
@@ -271,6 +296,15 @@ TOOLS = {
             "Returns prompt injection text and settings that the agent should "
             "follow to match the user's behavioral style. Call at the start "
             "of each new task or conversation."
+        ),
+    },
+    "maverick_card": {
+        "handler": handle_card,
+        "description": (
+            "Generate a shareable Developer Card — a beautiful HTML visualization "
+            "of the user's behavioral profile. Opens in any browser, optimized for "
+            "screenshots and social sharing. Requires a saved profile (run "
+            "maverick_assess first)."
         ),
     },
     "maverick_feedback": {
@@ -329,6 +363,23 @@ MCP_TOOLS = [
                         "Brief description of the current task or conversation "
                         "(e.g. 'debugging a memory leak', 'code review'). "
                         "Defaults to 'general development'."
+                    ),
+                },
+            },
+            "required": [],
+        },
+    ),
+    Tool(
+        name="maverick_card",
+        description=TOOLS["maverick_card"]["description"],
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "profile_id": {
+                    "type": "string",
+                    "description": (
+                        "Optional profile ID to generate card for (e.g. 'maverick', "
+                        "'guardian'). If omitted, uses the saved profile."
                     ),
                 },
             },

@@ -17,6 +17,7 @@ import logging
 import sys
 
 from .assessment import QUESTIONS, score_assessment
+from .card import generate_card
 from .server import PROFILE_PATH, _load_profile, run_stdio
 
 logger = logging.getLogger(__name__)
@@ -91,6 +92,31 @@ def cmd_profile(_args: argparse.Namespace) -> None:
           f"C:{saved['drives']['patience']} F:{saved['drives']['formality']}")
 
 
+def cmd_card(args: argparse.Namespace) -> None:
+    """Generate a shareable Developer Card."""
+    profile_id = args.profile_id if hasattr(args, "profile_id") else None
+    saved = _load_profile()
+
+    if profile_id:
+        result = generate_card(profile_id=profile_id)
+    elif saved:
+        result = generate_card(saved_data=saved)
+    else:
+        print("No profile saved. Run `maverick assess` first.")
+        return
+
+    if result["status"] == "ok":
+        print(f"Developer Card: {result['name']}")
+        print(f"Saved to: {result['path']}")
+        print()
+        print("Open it in your browser. Screenshot it. Share it.")
+        # Auto-open in browser
+        import webbrowser
+        webbrowser.open(f"file://{result['path']}")
+    else:
+        print(result.get("message", "Failed to generate card."))
+
+
 def cmd_reset(_args: argparse.Namespace) -> None:
     """Clear saved profile."""
     if PROFILE_PATH.exists():
@@ -112,6 +138,10 @@ def main() -> None:
 
     sub.add_parser("assess", help="Run behavioral assessment")
     sub.add_parser("profile", help="Show current profile")
+
+    card_p = sub.add_parser("card", help="Generate shareable Developer Card")
+    card_p.add_argument("profile_id", nargs="?", default=None, help="Profile ID (default: saved profile)")
+
     sub.add_parser("reset", help="Clear saved profile")
 
     args = parser.parse_args()
@@ -120,6 +150,7 @@ def main() -> None:
         "serve": cmd_serve,
         "assess": cmd_assess,
         "profile": cmd_profile,
+        "card": cmd_card,
         "reset": cmd_reset,
     }
 

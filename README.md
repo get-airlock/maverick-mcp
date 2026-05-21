@@ -4,7 +4,7 @@
 
 A behavioral intelligence MCP server that makes AI agents adapt to *who* they're working with — not just what they're asked to do.
 
-Built for [Goose](https://github.com/block/goose). Works with any MCP-compatible agent.
+Built for [Goose](https://github.com/aaif-goose/goose) (now under the [Agentic AI Foundation](https://aaif.io)). Works with any MCP-compatible agent.
 
 ---
 
